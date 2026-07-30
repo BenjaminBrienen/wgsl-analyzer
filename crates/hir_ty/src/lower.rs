@@ -523,6 +523,7 @@ impl<'database> WgslTypeConverter<'database> {
                 Box::new(self.to_wgsl_types(inner)),
                 access_mode,
             ),
+            TypeKind::Buffer | TypeKind::RuntimeBuffer => wgsl_types::Type::Unknown,
         }
     }
 
@@ -912,6 +913,8 @@ impl<'database> WgslTypeConverter<'database> {
             | TypeKind::Texture(_)
             | TypeKind::Sampler(_)
             | TypeKind::Reference(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
             | TypeKind::StorageTypeOfTexelFormat(_)) => panic!("invalid sampled type {kind:?}"),

@@ -902,6 +902,8 @@ impl TypeLoweringContext<'_> {
                     | TypeKind::Reference(_)
                     | TypeKind::Pointer(_)
                     | TypeKind::BoundVariable(_)
+                    | TypeKind::Buffer
+                    | TypeKind::RuntimeBuffer
                     | TypeKind::StorageTypeOfTexelFormat(_) => {
                         // texture_2d<invalid>()
                         let error = TypeLoweringError {

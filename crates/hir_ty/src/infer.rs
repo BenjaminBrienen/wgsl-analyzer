@@ -1146,6 +1146,8 @@ impl<'database> InferenceContext<'database> {
                     | TypeKind::Reference(_)
                     | TypeKind::Pointer(_)
                     | TypeKind::BoundVariable(_)
+                    | TypeKind::Buffer
+                    | TypeKind::RuntimeBuffer
                     | TypeKind::StorageTypeOfTexelFormat(_) => {
                         self.push_diagnostic(
                             store.store_source,
@@ -1226,6 +1228,8 @@ impl<'database> InferenceContext<'database> {
             | TypeKind::Texture(_)
             | TypeKind::Sampler(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_)) => (kind, None),
         };
 
@@ -1265,6 +1269,8 @@ impl<'database> InferenceContext<'database> {
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => {
                 self.push_diagnostic(
                     store.store_source,
@@ -2019,6 +2025,8 @@ impl<'database> InferenceContext<'database> {
             | TypeKind::BuiltinStruct(_)
             | TypeKind::StorageTypeOfTexelFormat(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::Reference(_) => {
                 self.push_diagnostic(
                     store.store_source,
@@ -2207,6 +2215,8 @@ impl<'database> InferenceContext<'database> {
             | TypeKind::BuiltinStruct(_)
             | TypeKind::StorageTypeOfTexelFormat(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::Reference(_) => {
                 self.push_diagnostic(
                     store.store_source,

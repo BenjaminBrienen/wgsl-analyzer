@@ -74,6 +74,8 @@ pub(crate) fn complete_dot(
         | TypeKind::Sampler(_)
         | TypeKind::Reference(_)
         | TypeKind::Pointer(_)
+        | TypeKind::Buffer
+        | TypeKind::RuntimeBuffer
         | TypeKind::BoundVariable(_)
         | TypeKind::StorageTypeOfTexelFormat(_) => None,
     }

@@ -178,6 +178,8 @@ impl UnificationTable {
             | TypeKind::Texture(_)
             | TypeKind::Sampler(_)
             | TypeKind::Reference(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::Pointer(_) => r#type,
         }
     }
@@ -227,6 +229,8 @@ pub fn unify(
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::Matrix(MatrixType {
@@ -263,6 +267,8 @@ pub fn unify(
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::Pointer(pointer) => match found_kind {
@@ -283,6 +289,8 @@ pub fn unify(
             | TypeKind::Sampler(_)
             | TypeKind::Reference(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::Array(array) => match found_kind {
@@ -303,6 +311,8 @@ pub fn unify(
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::Atomic(atomic) => match found_kind {
@@ -323,6 +333,8 @@ pub fn unify(
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::Texture(TextureType {
@@ -403,6 +415,8 @@ pub fn unify(
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::StorageTypeOfTexelFormat(format) => {
@@ -451,6 +465,8 @@ pub fn unify(
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => Err(()),
         },
         TypeKind::Error
@@ -464,6 +480,13 @@ pub fn unify(
             // Since "expected" cannot be an abstract type,
             // nor can it contain type variables
             if found.is_convertible_to(expected, database) {
+                Ok(())
+            } else {
+                Err(())
+            }
+        },
+        TypeKind::Buffer | TypeKind::RuntimeBuffer => {
+            if expected_kind == found_kind {
                 Ok(())
             } else {
                 Err(())

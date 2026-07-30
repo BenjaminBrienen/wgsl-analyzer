@@ -1,35 +1,59 @@
 #![expect(clippy::unimplemented, reason = "build script, best tool for the job")]
 
+use itertools::Itertools as _;
 use std::{
     collections::BTreeMap,
-    env, error, fmt,
+    env, error,
+    ffi::os_str::Display,
+    fmt,
     fs::{self, File},
     io,
     path::PathBuf,
     str::FromStr,
 };
 
-#[derive(Default, Debug)]
+trait SerializeToRust {
+    fn to_rust(&self) -> String;
+}
+
+#[derive(Default)]
 struct Builtin {
     overloads: Vec<Overload>,
 }
 
-#[derive(Debug)]
 enum Generic {
     VecSize,
     Type,
     TexelFormat,
+    OverrideExpression(OverrideExpression),
 }
 
-#[derive(Debug)]
+impl SerializeToRust for Generic {
+    fn to_rust(&self) -> String {
+        match self {
+            Generic::VecSize => "Generic::VecSize".to_owned(),
+            Generic::Type => "Generic::Type".to_owned(),
+            Generic::TexelFormat => "Generic::TexelFormat".to_owned(),
+            Generic::OverrideExpression(override_expression) => {
+                format!(
+                    "Generic::OverrideExpression(OverrideExpression({}))",
+                    override_expression.0
+                )
+            },
+        }
+    }
+}
+
+#[derive(Clone)]
+struct OverrideExpression(String);
+
 struct Overload {
-    generics: BTreeMap<char, (usize, Generic)>,
-    return_type: Option<Type>,
-    parameters: Vec<(Type, Option<String>)>,
+    generics: KnownGenerics,
+    return_type: Option<TypeKind>,
+    parameters: Vec<(TypeKind, Option<String>)>,
 }
 
-#[derive(Debug)]
-enum Type {
+enum TypeKind {
     AbstractFloat,
     AbstractInt,
     Vec(VecSize, Box<Self>),
@@ -49,13 +73,24 @@ enum Type {
     Bound(usize),
     StorageTypeOfTexelFormat(usize),
     /// `(name, field names and types)`.
-    BuiltinStruct(String, Vec<(String, Box<Self>)>),
+    BuiltinStruct(Name, Vec<(String, Box<Self>)>),
+    // must be an override-expression
+    Buffer(OverrideExpression),
+    RuntimeBuffer,
 
     // naga extensions
     /// This is from naga's `SHADER_INT64` extension.
     I64,
     /// This is from naga's `SHADER_INT64` extension.
     U64,
+}
+
+struct Name(String);
+
+impl SerializeToRust for Name {
+    fn to_rust(&self) -> String {
+        format!(r#""{}".to_owned()"#, self.0)
+    }
 }
 
 enum VecSize {
@@ -65,24 +100,19 @@ enum VecSize {
     Bound(usize),
 }
 
-impl fmt::Debug for VecSize {
-    fn fmt(
-        &self,
-        formatter: &mut fmt::Formatter<'_>,
-    ) -> fmt::Result {
+impl SerializeToRust for VecSize {
+    fn to_rust(&self) -> String {
         match self {
-            Self::Two => write!(formatter, "Two"),
-            Self::Three => write!(formatter, "Three"),
-            Self::Four => write!(formatter, "Four"),
-            Self::Bound(variable) => write!(
-                formatter,
-                "BoundVariable(BoundVariable {{ index: {variable} }})"
-            ),
+            Self::Two => format!("VecSize::Two"),
+            Self::Three => format!("VecSize::Three"),
+            Self::Four => format!("VecSize::Four"),
+            Self::Bound(variable) => {
+                format!("VecSize::BoundVariable(BoundVariable {{ index: {variable} }})")
+            },
         }
     }
 }
 
-#[derive(Debug)]
 struct TextureType {
     pub dimension: TextureDimensionality,
     pub arrayed: bool,
@@ -96,11 +126,32 @@ enum TexelFormat {
     Bound(usize),
 }
 
+impl SerializeToRust for TexelFormat {
+    fn to_rust(&self) -> String {
+        match self {
+            TexelFormat::Any => "TexelFormat::Any".to_owned(),
+            TexelFormat::Bound(variable) => {
+                format!("TexelFormat::BoundVariable(BoundVariable {{ index: {variable} }})")
+            },
+        }
+    }
+}
+
 #[derive(Debug)]
 enum AccessMode {
     ReadWrite,
     Read,
     Write,
+}
+
+impl SerializeToRust for AccessMode {
+    fn to_rust(&self) -> String {
+        match self {
+            AccessMode::ReadWrite => "AccessMode::ReadWrite".to_owned(),
+            AccessMode::Read => "AccessMode::Read".to_owned(),
+            AccessMode::Write => "AccessMode::Write".to_owned(),
+        }
+    }
 }
 
 impl FromStr for AccessMode {
@@ -116,12 +167,28 @@ impl FromStr for AccessMode {
     }
 }
 
-#[derive(Debug)]
 enum TextureKind {
-    Sampled(Box<Type>),
+    Sampled(Box<TypeKind>),
     Storage(TexelFormat, AccessMode),
     Depth,
     External,
+}
+
+impl SerializeToRust for TextureKind {
+    fn to_rust(&self) -> String {
+        match self {
+            TextureKind::Sampled(inner) => format!("TextureKind::Sampled({})", inner.to_rust()),
+            TextureKind::Storage(texel_format, access_mode) => {
+                format!(
+                    "TextureKind::Storage({}, {})",
+                    texel_format.to_rust(),
+                    access_mode.to_rust(),
+                )
+            },
+            TextureKind::Depth => "TextureKind::Depth".to_owned(),
+            TextureKind::External => "TextureKind::External".to_owned(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -130,6 +197,17 @@ enum TextureDimensionality {
     D2,
     D3,
     Cube,
+}
+
+impl SerializeToRust for TextureDimensionality {
+    fn to_rust(&self) -> String {
+        match self {
+            TextureDimensionality::D1 => "TextureDimensionality::D1".to_owned(),
+            TextureDimensionality::D2 => "TextureDimensionality::D2".to_owned(),
+            TextureDimensionality::D3 => "TextureDimensionality::D3".to_owned(),
+            TextureDimensionality::Cube => "TextureDimensionality::Cube".to_owned(),
+        }
+    }
 }
 
 fn main() -> Result<(), Box<dyn error::Error>> {
@@ -235,7 +313,7 @@ fn parse_line(line: &str) -> (&str, Overload) {
         .expect("all builtins are functions, so each line should have parentheses");
     let return_type = line.trim_start_matches(" ->").trim();
 
-    let mut generics = BTreeMap::<char, (usize, Generic)>::default();
+    let mut generics = KnownGenerics::default();
     let parameters: Vec<_> = parameters
         .split(',')
         .filter(|parameter| !parameter.is_empty())
@@ -274,7 +352,7 @@ fn parse_generic(r#type: &str) -> Option<(&str, &str)> {
 }
 
 fn parse_vec_size(
-    generics: &mut BTreeMap<char, (usize, Generic)>,
+    generics: &mut KnownGenerics,
     size: char,
 ) -> VecSize {
     match size {
@@ -283,14 +361,16 @@ fn parse_vec_size(
         '4' => VecSize::Four,
         other => {
             let length = generics.len();
-            let (index, _) = generics.entry(other).or_insert((length, Generic::VecSize));
+            let (index, _) = generics
+                .entry(other.to_string())
+                .or_insert((length, Generic::VecSize));
             VecSize::Bound(*index)
         },
     }
 }
 
 fn parse_texel_format(
-    generics: &mut BTreeMap<char, (usize, Generic)>,
+    generics: &mut KnownGenerics,
     format: char,
 ) -> TexelFormat {
     match format {
@@ -298,7 +378,7 @@ fn parse_texel_format(
         other => {
             let length = generics.len();
             let (index, _) = generics
-                .entry(other)
+                .entry(other.to_string())
                 .or_insert((length, Generic::TexelFormat));
             TexelFormat::Bound(*index)
         },
@@ -313,26 +393,28 @@ fn only_char(input: &str) -> char {
     value
 }
 
+type KnownGenerics = BTreeMap<String, (usize, Generic)>;
+
 fn parse_type(
-    generics: &mut BTreeMap<char, (usize, Generic)>,
+    generics: &mut KnownGenerics,
     r#type: &str,
-) -> Type {
+) -> TypeKind {
     if let Some((r#type, inner)) = parse_generic(r#type) {
         if let Some(size) = r#type.strip_prefix("vec") {
             let size = only_char(size);
             let size = parse_vec_size(generics, size);
             let inner = parse_type(generics, inner.trim());
-            return Type::Vec(size, Box::new(inner));
+            return TypeKind::Vec(size, Box::new(inner));
         } else if let Some(texture_storage) = r#type.strip_prefix("texture_storage_") {
             let (format, mode) = inner.split_once(';').unwrap();
             let format = parse_texel_format(generics, only_char(format));
             let mode = mode.parse().unwrap();
             let texture_storage_type = texture_storage_type(format, mode, texture_storage, r#type);
-            return Type::Texture(texture_storage_type);
+            return TypeKind::Texture(texture_storage_type);
         } else if let Some(texture) = r#type.strip_prefix("texture_") {
             let inner = parse_type(generics, inner.trim());
             let texture_type = texture_type(inner, texture, r#type);
-            return Type::Texture(texture_type);
+            return TypeKind::Texture(texture_type);
         } else if let Some(size) = r#type.strip_prefix("mat") {
             let mut characters = size.chars();
             let columns = characters.next().unwrap();
@@ -342,16 +424,28 @@ fn parse_type(
             let columns = parse_vec_size(generics, columns);
             let rows = parse_vec_size(generics, rows);
             let inner = parse_type(generics, inner.trim());
-            return Type::Matrix(columns, rows, Box::new(inner));
+            return TypeKind::Matrix(columns, rows, Box::new(inner));
         } else if r#type == "array" {
             let inner = parse_type(generics, inner.trim());
-            return Type::RuntimeArray(Box::new(inner));
+            return TypeKind::RuntimeArray(Box::new(inner));
         } else if r#type == "ptr" {
             let inner = parse_type(generics, inner.trim());
-            return Type::Pointer(Box::new(inner));
+            return TypeKind::Pointer(Box::new(inner));
         } else if r#type == "atomic" {
             let inner = parse_type(generics, inner.trim());
-            return Type::Atomic(Box::new(inner));
+            return TypeKind::Atomic(Box::new(inner));
+        } else if r#type == "buffer" {
+            if let Some((key, value)) = generics.first_key_value() {
+                return match &value.1 {
+                    Generic::Type | Generic::TexelFormat | Generic::VecSize => {
+                        panic!("{key} is not an override expression")
+                    },
+                    Generic::OverrideExpression(override_expression) => {
+                        TypeKind::Buffer(override_expression.clone())
+                    },
+                };
+            }
+            return TypeKind::RuntimeBuffer;
         }
         unimplemented!("{}", r#type);
     }
@@ -367,7 +461,7 @@ fn parse_type(
             "external" => TextureType { dimension: TextureDimensionality::D2, arrayed: false, multisampled: false, kind: TextureKind::External },
             _ => unimplemented!("{}", r#type),
         };
-        return Type::Texture(texture_type);
+        return TypeKind::Texture(texture_type);
     }
 
     // Parse builtin struct types.
@@ -389,38 +483,56 @@ fn parse_type(
                 )
             })
             .collect();
-        return Type::BuiltinStruct(name.to_owned(), fields);
-    }
-
-    if r#type.len() == 1 {
-        let generic = r#type.chars().next().unwrap();
-        let length = generics.len();
-        let (index, _) = generics.entry(generic).or_insert((length, Generic::Type));
-        return Type::Bound(*index);
+        return TypeKind::BuiltinStruct(Name(name.to_owned()), fields);
     }
 
     match r#type {
-        "bool" => Type::Bool,
-        "f16" => Type::F16,
-        "f32" => Type::F32,
-        "AbstractFloat" => Type::AbstractFloat,
-        "AbstractInt" => Type::AbstractInt,
-        "i32" => Type::I32,
-        "u32" => Type::U32,
-        "i64" => Type::I64,
-        "u64" => Type::U64,
-        "sampler" => Type::Sampler { comparison: false },
-        "sampler_comparison" => Type::Sampler { comparison: true },
+        "bool" => TypeKind::Bool,
+        "f16" => TypeKind::F16,
+        "f32" => TypeKind::F32,
+        "AbstractFloat" => TypeKind::AbstractFloat,
+        "AbstractInt" => TypeKind::AbstractInt,
+        "i32" => TypeKind::I32,
+        "u32" => TypeKind::U32,
+        "i64" => TypeKind::I64,
+        "u64" => TypeKind::U64,
+        "sampler" => TypeKind::Sampler { comparison: false },
+        "sampler_comparison" => TypeKind::Sampler { comparison: true },
         "F::StorageType" => {
-            let variable = generics.get(&'F').unwrap().0;
-            Type::StorageTypeOfTexelFormat(variable)
+            let variable = generics.get("F").unwrap().0;
+            TypeKind::StorageTypeOfTexelFormat(variable)
         },
-        other => unimplemented!("{}", other),
+        "buffer" => match generics.first_entry() {
+            Some(entry) => match &entry.get().1 {
+                Generic::VecSize => panic!("wrong generic"),
+                Generic::Type => panic!("wrong generic"),
+                Generic::TexelFormat => panic!("wrong generic"),
+                Generic::OverrideExpression(override_expression) => {
+                    TypeKind::Buffer(override_expression.clone())
+                },
+            },
+            None => TypeKind::RuntimeBuffer,
+        },
+        other if other.len() == 1 => {
+            let generic = r#type.chars().next().unwrap();
+            let length = generics.len();
+            let (index, _) = generics
+                .entry(generic.to_string())
+                .or_insert((length, Generic::Type));
+            return TypeKind::Bound(*index);
+        },
+        other => unimplemented!(
+            "type: {type}, generics: {}",
+            generics
+                .iter()
+                .map(|generic| format!("{} {}", generic.0, generic.1.1.to_rust()))
+                .join(", ")
+        ),
     }
 }
 
 fn texture_type(
-    inner: Type,
+    inner: TypeKind,
     texture: &str,
     r#type: &str,
 ) -> TextureType {
@@ -455,108 +567,112 @@ fn texture_storage_type(
     r#type
 }
 
-fn type_to_rust(r#type: &Type) -> String {
-    match r#type {
-        Type::Vec(size, component_type) => format!(
-            "TypeKind::Vector(crate::ty::VectorType {{ size: VecSize::{size:?}, component_type: {} }}).intern(database)",
-            type_to_rust(component_type)
-        ),
-
-        Type::Matrix(columns, rows, inner) => format!(
-            "TypeKind::Matrix(crate::ty::MatrixType {{ columns: VecSize::{columns:?}, rows: VecSize::{rows:?}, inner: {} }}).intern(database)",
-            type_to_rust(inner)
-        ),
-
-        Type::Bool
-        | Type::AbstractFloat
-        | Type::AbstractInt
-        | Type::F32
-        | Type::I32
-        | Type::U32
-        | Type::F16
-        | Type::U64
-        | Type::I64 => {
-            format!("TypeKind::Scalar(ScalarType::{type:?}).intern(database)")
-        },
-        Type::Bound(index) => {
-            format!("TypeKind::BoundVariable(BoundVariable {{ index: {index} }}).intern(database)")
-        },
-        Type::Texture(texture) => {
-            format!(
-                "TypeKind::Texture(TextureType {{
-                            kind: TextureKind::{},
+impl SerializeToRust for TypeKind {
+    fn to_rust(&self) -> String {
+        match self {
+            TypeKind::Vec(size, component_type) => format!(
+                "TypeKind::Vector(crate::ty::VectorType {{ size: {}, component_type: {} }}).intern(database)",
+                size.to_rust(),
+                component_type.to_rust()
+            ),
+            TypeKind::Matrix(columns, rows, inner) => format!(
+                "TypeKind::Matrix(crate::ty::MatrixType {{ columns: {}, rows: {}, inner: {} }}).intern(database)",
+                columns.to_rust(),
+                rows.to_rust(),
+                inner.to_rust()
+            ),
+            TypeKind::Bool => {
+                format!("TypeKind::Scalar(ScalarType::Bool).intern(database)")
+            },
+            TypeKind::AbstractFloat => {
+                format!("TypeKind::Scalar(ScalarType::AbstractFloat).intern(database)")
+            },
+            TypeKind::AbstractInt => {
+                format!("TypeKind::Scalar(ScalarType::AbstractInt).intern(database)")
+            },
+            TypeKind::F32 => {
+                format!("TypeKind::Scalar(ScalarType::F32).intern(database)")
+            },
+            TypeKind::I32 => {
+                format!("TypeKind::Scalar(ScalarType::I32).intern(database)")
+            },
+            TypeKind::U32 => {
+                format!("TypeKind::Scalar(ScalarType::U32).intern(database)")
+            },
+            TypeKind::F16 => {
+                format!("TypeKind::Scalar(ScalarType::F16).intern(database)")
+            },
+            TypeKind::U64 => {
+                format!("TypeKind::Scalar(ScalarType::U64).intern(database)")
+            },
+            TypeKind::I64 => {
+                format!("TypeKind::Scalar(ScalarType::I64).intern(database)")
+            },
+            TypeKind::Bound(index) => {
+                format!(
+                    "TypeKind::BoundVariable(BoundVariable {{ index: {index} }}).intern(database)"
+                )
+            },
+            TypeKind::Texture(texture) => {
+                format!(
+                    "TypeKind::Texture(TextureType {{
+                            kind: {},
                             arrayed: {},
                             multisampled: {},
-                            dimension: TextureDimensionality::{:?},
+                            dimension: {},
                         }}).intern(database)",
-                match &texture.kind {
-                    TextureKind::Sampled(inner) => format!("Sampled({})", type_to_rust(inner)),
-                    TextureKind::Storage(texel_format, access_mode) => {
-                        let texel_format = match texel_format {
-                            TexelFormat::Any => "Any".to_owned(),
-                            TexelFormat::Bound(variable) => {
-                                format!("BoundVariable(BoundVariable {{ index: {variable} }})")
-                            },
-                        };
-
-                        format!("Storage(TexelFormat::{texel_format}, AccessMode::{access_mode:?})")
-                    },
-                    TextureKind::Depth => "Depth".to_owned(),
-                    TextureKind::External => "External".to_owned(),
-                },
-                texture.arrayed,
-                texture.multisampled,
-                texture.dimension,
-            )
-        },
-        Type::Sampler { comparison: true } => {
-            "TypeKind::Sampler(SamplerType::SamplerComparison).intern(database)".to_owned()
-        },
-        Type::Sampler { comparison: false } => {
-            "TypeKind::Sampler(SamplerType::Sampler).intern(database)".to_owned()
-        },
-        Type::RuntimeArray(inner) => format!(
-            "TypeKind::Array(ArrayType {{
-            size: ArraySize::Dynamic,
-            binding_array: false,
-            inner: {}
-        }}).intern(database)",
-            type_to_rust(inner)
-        ),
-        Type::Pointer(inner) => format!(
-            "TypeKind::Pointer(Pointer {{
-            inner: {},
-            access_mode: AccessMode::ReadWrite,
-            address_space: AddressSpace::Private,
-        }}).intern(database)",
-            type_to_rust(inner)
-        ),
-        Type::Atomic(inner) => format!(
-            "TypeKind::Atomic(AtomicType {{
-            inner: {},
-        }}).intern(database)",
-            type_to_rust(inner)
-        ),
-        Type::StorageTypeOfTexelFormat(variable) => {
-            format!(
-                "TypeKind::StorageTypeOfTexelFormat(BoundVariable {{ index: {variable} }}).intern(database)"
-            )
-        },
-        Type::BuiltinStruct(name, fields) => {
-            let fields_code: Vec<String> = fields
-                .iter()
-                .map(|(field_name, field_type)| {
-                    format!(
-                        "(\"{field_name}\".to_owned(), {})",
-                        type_to_rust(field_type)
-                    )
-                })
-                .collect();
-            format!(
-                "TypeKind::BuiltinStruct(crate::ty::BuiltinStruct {{ name: \"{name}\".to_owned(), fields: vec![{}] }}).intern(database)",
-                fields_code.join(", ")
-            )
-        },
+                    texture.kind.to_rust(),
+                    texture.arrayed,
+                    texture.multisampled,
+                    texture.dimension.to_rust(),
+                )
+            },
+            TypeKind::Sampler { comparison: true } => {
+                "TypeKind::Sampler(SamplerType::SamplerComparison).intern(database)".to_owned()
+            },
+            TypeKind::Sampler { comparison: false } => {
+                "TypeKind::Sampler(SamplerType::Sampler).intern(database)".to_owned()
+            },
+            TypeKind::RuntimeArray(inner) => format!(
+                "TypeKind::Array(ArrayType {{ size: {}, binding_array: false, inner: {} }}).intern(database)",
+                "ArraySize::Dynamic",
+                inner.to_rust()
+            ),
+            TypeKind::Pointer(inner) => format!(
+                "TypeKind::Pointer(Pointer {{ address_space: {}, inner: {}, access_mode: {} }}).intern(database)",
+                "AddressSpace::Private",
+                inner.to_rust(),
+                "AccessMode::ReadWrite",
+            ),
+            TypeKind::Atomic(inner) => format!(
+                "TypeKind::Atomic(AtomicType {{ inner: {} }}).intern(database)",
+                inner.to_rust()
+            ),
+            TypeKind::StorageTypeOfTexelFormat(variable) => {
+                format!(
+                    "TypeKind::StorageTypeOfTexelFormat(BoundVariable {{ index: {variable} }}).intern(database)"
+                )
+            },
+            TypeKind::BuiltinStruct(name, fields) => {
+                let fields_code: Vec<String> = fields
+                    .iter()
+                    .map(|(field_name, field_type)| {
+                        format!("(\"{field_name}\".to_owned(), {})", field_type.to_rust())
+                    })
+                    .collect();
+                format!(
+                    "TypeKind::BuiltinStruct(crate::ty::BuiltinStruct {{ name: {}, fields: vec![{}] }}).intern(database)",
+                    name.to_rust(),
+                    fields_code.join(", ")
+                )
+            },
+            Self::Buffer(length) => {
+                format!("TypeKind::Buffer.intern(database)")
+            },
+            Self::RuntimeBuffer => {
+                format!("TypeKind::RuntimeBuffer.intern(database)")
+            },
+        }
     }
 }
 
@@ -593,24 +709,25 @@ impl Builtin {{
                     parameters: vec![",
             return_type = overload.return_type.as_ref().map_or_else(
                 || "None".to_owned(),
-                |r#type| format!("Some({})", type_to_rust(r#type))
+                |r#type| format!("Some({})", r#type.to_rust())
             ),
             generics = overload
                 .generics
                 .values()
-                .map(|value| match value.1 {
-                    Generic::VecSize => "GenericArgKind::VecSize, ",
-                    Generic::Type => "GenericArgKind::Type, ",
-                    Generic::TexelFormat => "GenericArgKind::TexelFormat, ",
+                .map(|value| match &value.1 {
+                    Generic::VecSize => "GenericArgKind::VecSize",
+                    Generic::Type => "GenericArgKind::Type",
+                    Generic::TexelFormat => "GenericArgKind::TexelFormat",
+                    Generic::OverrideExpression(expression) => "GenericArgKind::OverrideExpression",
                 })
-                .collect::<String>()
+                .join(", ")
         )?;
         for (parameter, name) in &overload.parameters {
             write!(
                 sink,
                 "
                         ({type}, {name}),",
-                r#type = type_to_rust(parameter),
+                r#type = parameter.to_rust(),
                 name = match name {
                     Some(name) => format!("Name::from({name:?})"),
                     None => "Name::missing()".to_owned(),

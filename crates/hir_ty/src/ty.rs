@@ -53,6 +53,8 @@ impl Type {
             | TypeKind::Sampler(_)
             | TypeKind::Pointer(_)
             | TypeKind::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_) => self,
         }
     }
@@ -136,8 +138,11 @@ impl Type {
             TypeKind::Atomic(_)
             | TypeKind::Texture(_)
             | TypeKind::Sampler(_)
+            | TypeKind::Buffer
             | TypeKind::Reference(_)
             | TypeKind::Pointer(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | TypeKind::StorageTypeOfTexelFormat(_)
             | TypeKind::BoundVariable(_) => false,
         }
@@ -175,6 +180,8 @@ pub enum TypeKind {
     Sampler(SamplerType),
     Reference(Reference),
     Pointer(Pointer),
+    Buffer,
+    RuntimeBuffer,
     BoundVariable(BoundVariable),            // used for builtins?
     StorageTypeOfTexelFormat(BoundVariable), // for example, rgba8unorm -> vec4<f32>
 }
@@ -211,6 +218,8 @@ impl TypeKind {
             | Self::Sampler(_)
             | Self::Pointer(_)
             | Self::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => Cow::Borrowed(self),
         }
     }
@@ -261,6 +270,8 @@ impl TypeKind {
             | Self::Reference(_)
             | Self::Pointer(_)
             | Self::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => return None,
         })
     }
@@ -281,6 +292,8 @@ impl TypeKind {
             | Self::Reference(_)
             | Self::Pointer(_)
             | Self::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => false,
         }
     }
@@ -301,6 +314,8 @@ impl TypeKind {
             | Self::Reference(_)
             | Self::Pointer(_)
             | Self::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => false,
         }
     }
@@ -328,6 +343,8 @@ impl TypeKind {
             | Self::Reference(_)
             | Self::Pointer(_)
             | Self::BoundVariable(_)
+            | TypeKind::Buffer
+            | TypeKind::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => false,
         }
     }
@@ -411,6 +428,7 @@ impl TypeKind {
             | Self::Pointer(_)
             | Self::BoundVariable(_)
             | Self::StorageTypeOfTexelFormat(_) => false,
+            Self::Buffer | Self::RuntimeBuffer => true, // ?
         }
     }
 
@@ -440,6 +458,8 @@ impl TypeKind {
             | Self::Reference(_)
             | Self::Pointer(_)
             | Self::BoundVariable(_)
+            | Self::Buffer
+            | Self::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => false,
         }
     }
@@ -472,6 +492,8 @@ impl TypeKind {
             | Self::Texture(_)
             | Self::Sampler(_)
             | Self::BoundVariable(_)
+            | Self::Buffer
+            | Self::RuntimeBuffer
             | Self::StorageTypeOfTexelFormat(_) => false,
         }
     }

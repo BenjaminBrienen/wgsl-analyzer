@@ -182,6 +182,8 @@ pub fn validate_address_space<DiagnosticBuilder>(
                 | TypeKind::Reference(_)
                 | TypeKind::Pointer(_)
                 | TypeKind::BoundVariable(_)
+                | TypeKind::Buffer
+                | TypeKind::RuntimeBuffer
                 | TypeKind::StorageTypeOfTexelFormat(_) => {
                     diagnostic_builder(AddressSpaceError::HandleOrTexture);
                 },

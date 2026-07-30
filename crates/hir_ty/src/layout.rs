@@ -154,6 +154,8 @@ impl TypeKind {
             | Self::Sampler(_)
             | Self::Reference(_)
             | Self::Pointer(_)
+            | Self::Buffer
+            | Self::RuntimeBuffer
             | Self::BoundVariable(_)
             | Self::StorageTypeOfTexelFormat(_) => None,
         }
@@ -254,6 +256,8 @@ impl TypeKind {
             | Self::Texture(_)
             | Self::Sampler(_)
             | Self::Reference(_)
+            | Self::Buffer
+            | Self::RuntimeBuffer
             | Self::Pointer(_)
             | Self::BoundVariable(_)
             | Self::StorageTypeOfTexelFormat(_) => None,

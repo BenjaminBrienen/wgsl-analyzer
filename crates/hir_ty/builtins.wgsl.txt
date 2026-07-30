@@ -964,3 +964,21 @@ op_convert(vecN<u32>) -> vecN<f32>
 
 // op_convert(matNxM<f16>) -> matNxM<f32>
 // op_convert(matNxM<f32>) -> matNxM<f16>
+
+// 17.14 Buffer View Built-in Functions
+bufferView(p: ptr<buffer>, offset: u32) -> ptr<T>
+bufferView(p: ptr<buffer>, offset: i32) -> ptr<T>
+bufferView(p: ptr<buffer<N>>, offset: u32) -> ptr<T>
+bufferView(p: ptr<buffer<N>>, offset: i32) -> ptr<T>
+
+bufferArrayView(p: ptr<buffer>, offset: u32, size: u32) -> ptr<T>
+bufferArrayView(p: ptr<buffer>, offset: u32, size: i32) -> ptr<T>
+bufferArrayView(p: ptr<buffer>, offset: i32, size: u32) -> ptr<T>
+bufferArrayView(p: ptr<buffer>, offset: i32, size: i32) -> ptr<T>
+bufferArrayView(p: ptr<buffer<N>>, offset: u32, size: u32) -> ptr<T>
+bufferArrayView(p: ptr<buffer<N>>, offset: u32, size: i32) -> ptr<T>
+bufferArrayView(p: ptr<buffer<N>>, offset: i32, size: u32) -> ptr<T>
+bufferArrayView(p: ptr<buffer<N>>, offset: i32, size: i32) -> ptr<T>
+
+bufferLength(p: ptr<buffer>) -> u32
+bufferLength(p: ptr<buffer<N>>) -> u32

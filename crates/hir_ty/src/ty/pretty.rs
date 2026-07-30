@@ -307,5 +307,8 @@ fn write_type(
                 ('F'..).nth(variable.index).unwrap()
             )
         },
+        TypeKind::Buffer | TypeKind::RuntimeBuffer => {
+            write!(formatter, "buffer") // TODO
+        },
     }
 }

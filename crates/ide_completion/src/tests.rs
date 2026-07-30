@@ -287,6 +287,9 @@ fn no_completions_in_comments() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -417,6 +420,9 @@ fn no_completions_in_comments() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -546,6 +552,9 @@ fn no_completions_in_comments() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos

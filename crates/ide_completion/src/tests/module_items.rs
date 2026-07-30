@@ -214,6 +214,9 @@ fn complete_variable() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -348,6 +351,9 @@ fn complete_keyword() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -481,6 +487,9 @@ fn complete_snippet() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -615,6 +624,9 @@ fn complete_constant() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -749,6 +761,9 @@ fn complete_struct() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
@@ -885,6 +900,9 @@ fn complete_type_alias() {
             function atomicSub
             function atomicXor
             function bitcast
+            function bufferArrayView
+            function bufferLength
+            function bufferView
             function ceil
             function clamp
             function cos
